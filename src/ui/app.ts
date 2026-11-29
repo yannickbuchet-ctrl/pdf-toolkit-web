@@ -326,7 +326,7 @@ export class Application {
       if (r.etat.motDePasse) msg += " Il restera protégé par son mot de passe à l’enregistrement.";
       if (r.restrictions) msg += " Ce PDF limitait certains droits (impression, copie…) : ces limites seront retirées à l’enregistrement.";
       if (r.etat.planche) msg += " C’est une planche de photos d’identité : Outils → Modifier la planche.";
-      if (r.etat.modeles3d) msg += ` Il contient ${pluriel(r.etat.modeles3d, "modèle 3D", "modèles 3D")} : cliquez dessus pour le voir en relief.`;
+      if (r.etat.modeles3d) msg += ` Il contient ${pluriel(r.etat.modeles3d, "modèle 3D", "modèles 3D")} : cliquez dessus pour ${r.etat.modeles3d > 1 ? "les" : "le"} voir en relief.`;
       this.message(msg, "succes");
       return true;
     } catch (e) {
