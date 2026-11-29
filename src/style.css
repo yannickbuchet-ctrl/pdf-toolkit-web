@@ -179,6 +179,8 @@ a { color: var(--accent); }
 .bulle-police button { border: none; background: none; color: var(--accent); cursor: pointer; padding: 0; text-decoration: underline; }
 .lien { position: absolute; z-index: 1; cursor: pointer; border-radius: 2px; }
 .lien:hover, .lien:focus-visible { background: rgb(37 99 235 / 0.12); outline: 1px solid rgb(37 99 235 / 0.45); }
+.modele3d { position: absolute; z-index: 1; cursor: pointer; border: none; padding: 0; background: transparent; border-radius: 2px; }
+.modele3d:hover, .modele3d:focus-visible { background: rgb(37 99 235 / 0.06); outline: 2px solid rgb(37 99 235 / 0.55); }
 .champ { position: absolute; z-index: 2; border: 1px solid rgb(37 99 235 / 0.5); background: rgb(219 234 254 / 0.55); color: #000; padding: 0 3px; border-radius: 2px; }
 .champ:focus { background: #fff; border-color: #2563eb; }
 input.champ[type="checkbox"] { margin: 0; accent-color: #2563eb; }
@@ -382,4 +384,26 @@ dialog.ocr .barre-progression { margin: 10px 0 4px; }
   #impression { display: block; }
   #impression img { display: block; page-break-after: always; break-after: page; }
   #impression img:last-child { page-break-after: auto; break-after: auto; }
+}
+
+/* --- Modèles 3D ---------------------------------------------------------------------------------------------------- */
+dialog.modeles3d { width: min(96vw, 1100px); }
+.grille-3d { display: grid; grid-template-columns: minmax(180px, 250px) 1fr; gap: 14px; }
+.choix-modeles { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: min(62dvh, 560px); }
+.choix-modele { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border: 1px solid var(--bord-doux); border-radius: var(--rayon); background: var(--surface-2); color: var(--texte); cursor: pointer; font: inherit; }
+.choix-modele svg { width: 22px; height: 22px; flex: none; color: var(--accent); }
+.choix-modele > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.choix-modele strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choix-modele > span:last-child > span { color: var(--texte-2); font-size: 0.88em; }
+.choix-modele[aria-selected="true"] { border-color: var(--accent); background: var(--accent-doux); }
+.scene { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+canvas.vue3d { width: 100%; height: min(62dvh, 560px); border: 1px solid var(--bord-doux); border-radius: var(--rayon); background: linear-gradient(#ffffff, #e2e8f0); touch-action: none; cursor: grab; }
+canvas.vue3d.tourne { cursor: grabbing; }
+canvas.vue3d.immobile { cursor: default; }
+.scene .aide { margin: 0; }
+@media (max-width: 700px) {
+  .grille-3d { grid-template-columns: 1fr; }
+  .choix-modeles { flex-direction: row; overflow-x: auto; max-height: none; }
+  .choix-modele { flex: none; max-width: 75vw; }
+  canvas.vue3d { height: min(52dvh, 420px); }
 }

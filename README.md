@@ -175,6 +175,29 @@ Menu Outils → **Photos d'identité**, à partir d'une photo (mêmes formats qu
 La photo entière et les réglages peuvent être joints au PDF pour modifier la planche plus tard (« Outils → Modifier la
 planche de photos ») : décochez cette option avant de transmettre le fichier.
 
+### Modèles 3D
+
+Les PDF 3D (pièces mécaniques, maquettes, documents scientifiques produits par Acrobat ou par le paquet LaTeX media9)
+contiennent des modèles en relief, que la plupart des lecteurs ne montrent que sous forme d'image.
+
+- **Voir en relief** : un clic sur le modèle dans la page, ou « Outils → Modèles 3D du document », l'ouvre dans une
+  fenêtre où il **tourne** à la souris ou au doigt (Maj + glisser ou clic droit pour le déplacer, molette ou deux
+  doigts pour zoomer, double-clic pour revenir à la vue d'origine). Il s'ouvre sur la vue choisie par l'auteur du PDF,
+  avec ses couleurs. À l'ouverture d'un PDF qui en contient, un message le signale.
+- **Télécharger** le modèle tel qu'il est dans le PDF (fichier `.u3d` ou `.prc`), ou **en OBJ** : une archive ZIP
+  avec le modèle (`.obj`) et ses couleurs (`.mtl`), lisible par Blender, les logiciels de CAO et d'impression 3D.
+- **Insérer un modèle 3D** (Outils → Insérer un modèle 3D, ou en déposant le fichier sur le document) : U3D ou PRC,
+  insérés tels quels, ou OBJ et STL, convertis en U3D. Pour garder les couleurs d'un OBJ, choisissez aussi son fichier
+  `.mtl` (sélection multiple). Placez-le et redimensionnez-le comme une image, puis « Valider ». Le modèle tourne dans
+  Adobe Acrobat Reader ; une image du modèle, vue de trois quarts, le remplace dans les autres lecteurs et à
+  l'impression.
+- **Retirer** un modèle du document, depuis la même fenêtre (Ctrl+Z pour revenir).
+
+Formats : le **U3D** est lu par le site (maillages, couleurs, position des pièces). Ne sont pas affichés : les modèles
+enregistrés en plusieurs niveaux de détail (seule leur version de base, plus simple, est montrée), les textures et
+les lignes. Le **PRC** n'est pas affiché : la fenêtre montre l'image que le PDF met à sa place, et le fichier se
+télécharge.
+
 ### Enregistrer, protéger, imprimer
 
 - **Enregistrer** (Ctrl+S) : avec Chrome ou Edge, le PDF est écrit directement sur le fichier d'origine (le
@@ -256,6 +279,9 @@ Un navigateur protège votre ordinateur : un site ne peut pas tout faire. Voici 
   il n'y a pas de traitement par lots en ligne de commande (`--ocr`). Les fichiers de l'OCR ne sont pas téléchargés
   au premier chargement du site : sans connexion, l'OCR ne marche qu'après une première utilisation en ligne (un
   message le dit).
+- **Modèles 3D** : même lecture du U3D et mêmes fichiers produits que sous Windows (vérifié octet pour octet).
+  L'export OBJ est une archive ZIP (le modèle et ses couleurs en un seul téléchargement), au lieu de deux fichiers ;
+  un modèle de la page s'ouvre d'un clic, au lieu d'un double-clic.
 - **Comparaison superposée** : elle s'affiche une fois la comparaison faite (sous Windows, dès l'ouverture des deux
   fichiers). Une page présente dans une seule version y est montrée seule, au lieu d'être omise.
 - **Rapport de comparaison** : il est écrit en Helvetica, la police standard des PDF, au lieu d'Arial : les flèches y
@@ -329,7 +355,14 @@ node scripts/parcours-navigateur.mjs  # parcours dans le site construit, capture
 node scripts/essai-images.mjs         # formats de photo dans le site construit (dist/essai-images/)
 node scripts/essai-ocr.mjs            # reconnaissance de texte dans le site construit (captures/ocr-*.png)
 node scripts/essai-copies.mjs         # planche de copies et liens, site lancé par « npm run dev -- --port 5180 »
+node scripts/essai-3d.mjs             # modèles 3D dans le site construit (dist/essai-3d/)
 ```
+
+`scripts/essai-3d.mjs` insère dans Chromium un cube OBJ avec ses couleurs (.mtl), l'ouvre d'un clic dans la page,
+vérifie son dessin (rouge et bleu), la rotation à la souris et le retour à la vue d'origine, télécharge le fichier U3D
+et l'archive OBJ, essaie Ctrl+Z et Ctrl+Y, enregistre le PDF et le relit avec MuPDF (annotation 3D, fichier U3D,
+image et vue), le rouvre, y dépose un STL, retire un modèle, puis ouvre la fenêtre sur téléphone. Aucune requête ne
+doit quitter le site.
 
 `scripts/essai-ocr.mjs` passe à l'OCR, dans Chromium, un PDF de trois pages fabriqué pour l'essai (un scan accentué,
 une page de vrai texte, un scan à l'envers), puis vérifie : bilan, page déjà textuelle laissée telle quelle, page
@@ -352,7 +385,9 @@ d'identité et lecture sûre de leurs réglages, comparaison et rapport, formats
 photo HEIC tournée lue par libheif, TIFF et JPEG en CMJN convertis par MuPDF), reconnaissance de texte avec
 Tesseract.js dans Node, sur des scans de synthèse (`tests/scan.ts`) : accents, bruit et inclinaison, page pivotée par
 le fichier, page à l'envers redressée, page déjà textuelle ignorée, OCR refaite sans doublon, arrêt puis reprise,
-page blanche, page inchangée à l'affichage, français et anglais ensemble. La seule image d'essai enregistrée,
+page blanche, page inchangée à l'affichage, français et anglais ensemble, modèles 3D (codage U3D, grand maillage,
+fichier abîmé, OBJ et STL, export OBJ, archive ZIP, annotation 3D insérée, relue, compressée, chiffrée et retirée,
+page pivotée, annotation RichMedia du paquet media9). La seule image d'essai enregistrée,
 `tests/images/quadrants-quart-de-tour.heic`, est un damier de quatre couleurs fabriqué avec pillow-heif.
 
 Si le dossier `Exemples Gerber` existe à côté du projet (deux révisions d'une carte de circuit imprimé, avec la liste
@@ -401,11 +436,16 @@ manuellement (onglet « Actions » → « Publier sur GitHub Pages » → « Run
 | `src/heic.worker.ts` | le lecteur de photos HEIC (libheif en WebAssembly), dans un Web Worker créé à la demande |
 | `src/moteur/ocr.ts`, `src/moteur/ocrLecture.ts` | reconnaissance de texte : image des pages et calque invisible (MuPDF) ; lignes, sens de lecture, déroulé et bilan (sans MuPDF) |
 | `src/ui/ocr.ts` | la fenêtre de l'OCR et Tesseract.js, chargés à la première utilisation |
+| `src/moteur/u3d.ts` | modèles 3D sans MuPDF : format U3D (ECMA-363) en lecture et en écriture, OBJ, STL, caméra ; même code que `pdf3d.py` de la version Windows |
+| `src/moteur/modeles3d.ts` | annotations 3D et RichMedia d'un PDF : recherche, fichier, vue de l'auteur, insertion, retrait |
+| `src/moteur/zip.ts` | archive ZIP sans compression (export OBJ avec ses couleurs) |
+| `src/ui/modeles3d.ts` | affichage en relief (canevas), fenêtre « Modèles 3D du document », insertion d'un modèle |
 | `src/ui/` | l'interface : application, outils et fenêtres, lecture des images (`images.ts`), photos d'identité, comparaison |
 | `tests/` | tests Vitest, fabrique de PDF de test, scans de synthèse (`scan.ts`), photo HEIC d'essai (`tests/images/`) |
 | `scripts/parcours-navigateur.mjs` | parcours dans Chromium sans fenêtre |
 | `scripts/essai-images.mjs` | formats de photo dans Chromium sans fenêtre |
 | `scripts/essai-ocr.mjs` | reconnaissance de texte dans Chromium sans fenêtre |
+| `scripts/essai-3d.mjs` | modèles 3D dans Chromium sans fenêtre |
 | `public/` | service worker, manifeste et icône |
 
 À noter pour MuPDF.js 1.28 (vérifié par les tests) : enregistrer le document de travail avec des options

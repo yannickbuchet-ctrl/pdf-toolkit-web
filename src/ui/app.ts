@@ -11,6 +11,8 @@ import type { Champ, Lien, Occurrence } from "../moteur/pages";
 import { AIDE_TEXTE_OCR, type BilanOcr } from "../moteur/ocrLecture";
 import { APPLICATION } from "../version";
 import * as outils from "./outils";
+import * as modeles3d from "./modeles3d";
+import type { InfoModele3D } from "../moteur/modeles3d";
 
 const PX_PAR_POINT = 96 / 72;
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
@@ -27,6 +29,8 @@ interface VuePage {
   segments: Segment[] | null;
   champs: Champ[] | null;
   liens: Lien[] | null;
+  /** Modèles 3D de la page (annotations 3D), cliquables en mode lecture. */
+  modeles: InfoModele3D[] | null;
   visible: boolean;
 }
 
@@ -322,6 +326,7 @@ export class Application {
       if (r.etat.motDePasse) msg += " Il restera protégé par son mot de passe à l’enregistrement.";
       if (r.restrictions) msg += " Ce PDF limitait certains droits (impression, copie…) : ces limites seront retirées à l’enregistrement.";
       if (r.etat.planche) msg += " C’est une planche de photos d’identité : Outils → Modifier la planche.";
+      if (r.etat.modeles3d) msg += ` Il contient ${pluriel(r.etat.modeles3d, "modèle 3D", "modèles 3D")} : cliquez dessus pour le voir en relief.`;
       this.message(msg, "succes");
       return true;
     } catch (e) {
@@ -452,7 +457,7 @@ export class Application {
       const calque = el("div", { class: "calque" });
       const div = el("div", { class: "page", role: "img", "aria-label": `Page ${index + 1} sur ${etat.pages.length}` }, canvas, calque);
       div.dataset.index = String(index);
-      const vue: VuePage = { index, el: div, canvas, calque, echelleRendue: 0, enCours: false, segments: null, champs: null, liens: null, visible: false };
+      const vue: VuePage = { index, el: div, canvas, calque, echelleRendue: 0, enCours: false, segments: null, champs: null, liens: null, modeles: null, visible: false };
       this.dimensionnerPage(vue, p);
       this.installerCalque(vue);
       this.conteneurPages.append(div);
@@ -476,6 +481,7 @@ export class Application {
       v.segments = null;
       v.champs = null;
       v.liens = null;
+      v.modeles = null;
       if (v.visible) this.rendrePage(v);
     }
     for (const m of this.listeMiniatures.children) {
@@ -515,7 +521,7 @@ export class Application {
   /** Le calque d'une page : morceaux de texte (mode texte), champs de formulaire, résultats de recherche. */
   async preparerCalque(vue: VuePage) {
     const s = this.zoom * PX_PAR_POINT;
-    vue.calque.querySelectorAll(".morceau, .champ, .lien, .occurrence").forEach((e) => e.remove());
+    vue.calque.querySelectorAll(".morceau, .champ, .lien, .modele3d, .occurrence").forEach((e) => e.remove());
     if (this.mode === "texte") {
       vue.segments ??= await appel("segments", { page: vue.index }, { discret: true });
       for (const seg of vue.segments) {
@@ -544,6 +550,10 @@ export class Application {
       // Les liens d'abord : un champ de formulaire posé au même endroit passe au-dessus.
       vue.liens ??= await appel("liens", { page: vue.index }, { discret: true });
       for (const l of vue.liens) vue.calque.append(this.lien(l, s));
+      if (this.etat?.modeles3d) {
+        vue.modeles ??= await appel("modeles3dPage", { page: vue.index }, { discret: true });
+        for (const m of vue.modeles) vue.calque.append(this.zoneModele3d(m, s));
+      }
       vue.champs ??= await appel("champs", { page: vue.index }, { discret: true });
       for (const c of vue.champs) vue.calque.append(this.champFormulaire(vue, c, s));
     }
@@ -569,6 +579,18 @@ export class Application {
       this.allerA(l.page, l.y !== null ? { y: l.y } : {});
     });
     return a;
+  }
+
+  /** Un modèle 3D de la page : un clic l'ouvre en relief (comme l'activation d'un modèle dans Acrobat Reader). */
+  zoneModele3d(m: InfoModele3D, s: number): HTMLElement {
+    const [x0, y0, x1, y1] = m.rect;
+    const b = el("button", {
+      type: "button", class: "modele3d", title: `Modèle 3D « ${m.nom} » : cliquez pour le voir en relief`, "aria-label": `Voir en relief le modèle 3D ${m.nom}`,
+      style: { left: `${x0 * s}px`, top: `${y0 * s}px`, width: `${(x1 - x0) * s}px`, height: `${(y1 - y0) * s}px` },
+    });
+    b.addEventListener("pointerdown", (e) => e.stopPropagation());
+    b.addEventListener("click", () => modeles3d.fenetreModeles(this, m.annot));
+    return b;
   }
 
   /**
@@ -678,7 +700,7 @@ export class Application {
     this.zoom = z;
     for (const vue of this.vues) {
       this.dimensionnerPage(vue);
-      vue.calque.querySelectorAll(".morceau, .champ, .lien, .occurrence, .editeur, .bulle-police").forEach((e) => e.remove());
+      vue.calque.querySelectorAll(".morceau, .champ, .lien, .modele3d, .occurrence, .editeur, .bulle-police").forEach((e) => e.remove());
       if (vue.visible) this.rendrePage(vue);
     }
     this.editeurOuvert = null;
@@ -1493,9 +1515,13 @@ export class Application {
       const fichiers = [...(e.dataTransfer?.files ?? [])];
       const pdfs = fichiers.filter(estPdf);
       if (!pdfs.length) {
+        if (this.etat && fichiers.some(modeles3d.estFichier3d)) {
+          modeles3d.insererModele(this, fichiers); // un modèle 3D (et les couleurs .mtl d'un OBJ)
+          return;
+        }
         // Le type d'une photo HEIC est souvent inconnu de Windows : l'extension suffit alors.
         const image = fichiers.find(estImage);
-        if (!image) this.message("Seuls les fichiers PDF et les images peuvent être déposés ici.", "erreur");
+        if (!image) this.message("Seuls les fichiers PDF, les images et, sur un document ouvert, les modèles 3D peuvent être déposés ici.", "erreur");
         else if (this.etat) outils.image(this, image);
         else outils.photoIdentite(this, image);
         return;

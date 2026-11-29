@@ -23,6 +23,8 @@ import { plancheCopies, type DispositionCopies } from "./moteur/copies";
 import { comparer, superposition, type Options, type Resultat } from "./moteur/comparaison";
 import { rapportComparaison } from "./moteur/rapport";
 import { imageOcr, pageATexte, poserCalque } from "./moteur/ocr";
+import { donneesModele, insererModele, modeles3d, retirerModele, vueParDefaut, type InfoModele3D } from "./moteur/modeles3d";
+import type { Vue3D } from "./moteur/u3d";
 import type { LigneOcr } from "./moteur/ocrLecture";
 import { APPLICATION } from "./version";
 
@@ -52,6 +54,19 @@ interface Etat {
 }
 let pileAnnuler: Etat[] = [];
 let pileRetablir: Etat[] = [];
+/** Les modèles 3D du document, cherchés une fois par état du document (null : à chercher). */
+let cacheModeles: InfoModele3D[] | null = null;
+
+function modeles(): InfoModele3D[] {
+  if (!principal) return [];
+  try {
+    cacheModeles ??= modeles3d(principal.doc);
+  } catch (e) {
+    console.error(e); // structure inattendue : le document reste utilisable sans la 3D
+    cacheModeles = [];
+  }
+  return cacheModeles;
+}
 
 function doc(): mupdf.PDFDocument {
   if (!principal) throw new Error("Aucun document ouvert.");
@@ -67,12 +82,14 @@ function limiterMemoire() {
 
 /** Mémorise l'état du document avant une opération, pour pouvoir l'annuler. */
 function memoriser(libelle: string) {
+  cacheModeles = null;
   pileAnnuler.push({ libelle, octets: copie(doc()), motDePasse: principal!.motDePasse });
   pileRetablir = [];
   limiterMemoire();
 }
 
 function restaurer(etat: Etat) {
+  cacheModeles = null;
   principal!.doc.destroy();
   principal!.doc = ouvrirPdf(etat.octets);
   principal!.motDePasse = etat.motDePasse;
@@ -101,6 +118,7 @@ function etat() {
     tailleReelle: imprimeTailleReelle(d),
     planche: estPlanche(d, imprimeTailleReelle(d)),
     metadonnees: metadonnees(d),
+    modeles3d: modeles().length,
   };
 }
 export type EtatDocument = NonNullable<ReturnType<typeof etat>>;
@@ -117,6 +135,7 @@ const methodes = {
   ouvrir(a: { octets: Uint8Array; nom: string; motDePasse?: string }) {
     const o = ouvrirSource(a.octets, a.motDePasse);
     principal?.doc.destroy();
+    cacheModeles = null;
     principal = { doc: o.doc, nom: a.nom, motDePasse: o.motDePasse };
     pileAnnuler = [];
     pileRetablir = [];
@@ -126,6 +145,7 @@ const methodes = {
   /** Remplace le document ouvert par un PDF produit par l'application (fusion, planche) ; annulable s'il y en avait un. */
   remplacer(a: { octets: Uint8Array; nom: string; libelle: string }) {
     if (principal) memoriser(a.libelle);
+    cacheModeles = null;
     const d = ouvrirPdf(a.octets);
     if (principal) {
       principal.doc.destroy();
@@ -141,6 +161,7 @@ const methodes = {
   fermer() {
     principal?.doc.destroy();
     principal = null;
+    cacheModeles = null;
     pileAnnuler = [];
     pileRetablir = [];
     return null;
@@ -251,6 +272,32 @@ const methodes = {
 
   insererImage(a: { page: number; octets: Uint8Array; rect: [number, number, number, number]; signature: boolean }) {
     operation(a.signature ? "signature" : "insertion d’une image", () => insererImage(doc(), a.page, a.octets, a.rect));
+    return null;
+  },
+
+  /* Modèles 3D (annotations /3D et /RichMedia) : liste, fichier et vue de l'auteur, insertion, retrait. */
+
+  modeles3d() {
+    return modeles();
+  },
+
+  modeles3dPage(a: { page: number }) {
+    return modeles().filter((m) => m.page === a.page);
+  },
+
+  modele3d(a: { flux: number }) {
+    const m = modeles().find((x) => x.flux === a.flux);
+    if (!m) throw new Error("Ce modèle 3D n’existe plus.");
+    return { octets: donneesModele(doc(), a.flux), vue: vueParDefaut(doc(), m) };
+  },
+
+  insererModele3d(a: { page: number; rect: [number, number, number, number]; octets: Uint8Array; format: "U3D" | "PRC"; apercu: Uint8Array; vue: Vue3D | null; nom: string }) {
+    operation("insertion d’un modèle 3D", () => insererModele(doc(), a.page, a.rect, a.octets, a.format, a.apercu, a.vue, a.nom));
+    return null;
+  },
+
+  retirerModele3d(a: { page: number; annot: number }) {
+    operation("retrait d’un modèle 3D", () => retirerModele(doc(), a.page, a.annot));
     return null;
   },
 

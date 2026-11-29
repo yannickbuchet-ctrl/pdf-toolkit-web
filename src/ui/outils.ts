@@ -9,6 +9,7 @@ import { icone, LOGO } from "./icones";
 import { encoderPourPdf, lireImage, reduire, TYPES_IMAGES } from "./images";
 import { APPLICATION, AUTEUR, CODE_SOURCE, DATE, DIRECTEUR, MODELE, MUPDF_VERSION, TESSERACT_VERSION, VERSION } from "../version";
 import type { InfoPoliceDocument } from "../moteur/infoPolices";
+import * as modeles3d from "./modeles3d";
 
 export type ChoixCompression = "aucune" | "sans-perte" | "forte";
 
@@ -50,6 +51,7 @@ export function accueil(app: Application): HTMLElement {
     fonction("copies", "Planche de copies", "Une page répétée sur une feuille pour l’imprimer en plus petit : 4 × A6 sur un A4…", puis(() => copies(app))),
     fonction("photo", "Photos d’identité", "Une planche aux dimensions exactes, à imprimer sans mise à l’échelle.", () => photoIdentite(app)),
     fonction("signature", "Signer et annoter", "Signature, image, surlignage, notes, dessin et formulaires.", puis(() => signature(app))),
+    fonction("cube", "Modèles 3D", "Voyez en relief les modèles 3D d’un PDF, téléchargez-les, ou insérez un modèle U3D, PRC, OBJ ou STL.", puis(() => modeles3d.voirOuInserer(app))),
     fonction("compresser", "Compresser", "Réduisez la taille d’un PDF pour l’envoyer par e-mail.", puis(() => compresserEtEnregistrer(app))),
     fonction("cadenas", "Mots de passe", "Ouvrez un PDF protégé, ajoutez ou retirez une protection AES 256 bits.", puis(() => motDePasse(app))),
   );
@@ -78,6 +80,8 @@ export function menu(app: Application, ancre: HTMLElement) {
     { icone: "police", texte: "Infos sur les polices…", action: () => infosPolices(app), actif: ouvert },
     { icone: "liste", texte: "Annotations de la page…", action: () => listeAnnotations(app), actif: ouvert },
     { icone: "ocr", texte: "Reconnaissance de texte (OCR)…", action: () => ocr(app), actif: ouvert },
+    { icone: "cube", texte: "Modèles 3D du document…", action: () => modeles3d.fenetreModeles(app), actif: ouvert && !!app.etat?.modeles3d },
+    { icone: "cube", texte: "Insérer un modèle 3D…", action: () => modeles3d.insererModele(app), actif: ouvert },
     null,
     { icone: "copies", texte: "Planche de copies d’une page…", action: () => copies(app), actif: ouvert },
     { icone: "photo", texte: "Photos d’identité…", action: () => photoIdentite(app) },
@@ -467,13 +471,34 @@ function rogner(c: HTMLCanvasElement): HTMLCanvasElement {
 
 /** Pose l'image sur la page affichée : on la déplace et la redimensionne, puis on valide. */
 async function placer(app: Application, octets: Uint8Array, apercu: HTMLCanvasElement, signature: boolean) {
+  await placerObjet(app, apercu, {
+    nom: signature ? "Signature" : "Image", fraction: signature ? 0.3 : 0.5, largeurMax: 220,
+    inserer: async (page, rect) => {
+      await appel("insererImage", { page, octets, rect, signature }, { transferer: [octets.buffer as ArrayBuffer] });
+      await app.apresModification([page]);
+      app.message(`${signature ? "Signature ajoutée" : "Image ajoutée"} (Ctrl+Z pour annuler).`, "succes");
+    },
+  });
+}
+
+/** Ce que l'on place sur la page : nom (pour les lecteurs d'écran), largeur de départ (fraction de la page, et au plus
+ * largeurMax points), et l'insertion une fois l'emplacement validé (en points de la page affichée). */
+export interface OptionsPlacement {
+  nom: string;
+  fraction: number;
+  largeurMax: number;
+  inserer: (page: number, rect: [number, number, number, number]) => Promise<void>;
+}
+
+/** Pose un aperçu sur la page affichée : on le déplace, on le redimensionne (poignée), puis on valide. */
+export async function placerObjet(app: Application, apercu: HTMLCanvasElement, options: OptionsPlacement) {
   const vue = app.vueCourante();
   if (!vue) return;
   app.placement?.remove();
   const p = app.etat!.pages[vue.index];
   const s = app.echelleEcran;
   const ratio = apercu.width / apercu.height;
-  let l = Math.min(p.largeur * (signature ? 0.3 : 0.5), 220);
+  let l = Math.min(p.largeur * options.fraction, options.largeurMax);
   let h = l / ratio;
   if (h > p.hauteur * 0.5) {
     h = p.hauteur * 0.5;
@@ -485,7 +510,7 @@ async function placer(app: Application, octets: Uint8Array, apercu: HTMLCanvasEl
   const poignee = el("div", { class: "poignee", "aria-hidden": "true" });
   const valider = el("button", { type: "button", class: "bouton principal", text: "Valider" });
   const annuler = el("button", { type: "button", class: "bouton cadre", text: "Annuler" });
-  const boite = el("div", { class: "placement", tabindex: "0", role: "application", "aria-label": `${signature ? "Signature" : "Image"} à placer : flèches pour déplacer, Maj+flèches pour redimensionner, Entrée pour valider` },
+  const boite = el("div", { class: "placement", tabindex: "0", role: "application", "aria-label": `${options.nom} à placer : flèches pour déplacer, Maj+flèches pour redimensionner, Entrée pour valider` },
     img, poignee, el("div", { class: "actions-placement" }, valider, annuler));
   const appliquer = () => Object.assign(boite.style, { left: `${x * s}px`, top: `${y * s}px`, width: `${l * s}px`, height: `${h * s}px` });
   appliquer();
@@ -538,9 +563,7 @@ async function placer(app: Application, octets: Uint8Array, apercu: HTMLCanvasEl
   valider.addEventListener("click", async () => {
     fin();
     try {
-      await appel("insererImage", { page: vue.index, octets, rect: [x, y, x + l, y + h], signature }, { transferer: [octets.buffer as ArrayBuffer] });
-      await app.apresModification([vue.index]);
-      app.message(`${signature ? "Signature ajoutée" : "Image ajoutée"} (Ctrl+Z pour annuler).`, "succes");
+      await options.inserer(vue.index, [x, y, x + l, y + h]);
     } catch (e) {
       app.erreur(e, "Insertion impossible");
     }
